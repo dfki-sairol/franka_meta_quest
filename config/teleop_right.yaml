@@ -24,3 +24,12 @@ base_frame: "world"
 publish_joint_trajectory: true
 target_joint_topic: "internal/target_joint"
 target_pose_topic: "internal/target_pose"
+
+# Cartesian home for this arm, in base_frame. Read by the policy client ([H]); the
+# teleop node itself does not use it yet.
+# !! UNVERIFIED ON THIS CELL !! These values are inherited from the reference
+# workspace's bimanual setup. The robot DRIVES to this pose - check it in rviz or
+# with a dry run before pressing H, especially for arm-to-arm clearance.
+home_pose:
+  position: [0.3, -0.25, 0.45]              # x, y, z
+  orientation: [0.9, 0.4, 0.12, 0.0]   # x, y, z, w (normalized on load)
