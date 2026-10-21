@@ -146,6 +146,8 @@ class CartesianPosePublisher(Node):
 
         self.latest_cmd_pos = None
         self.latest_cmd_quat = None
+        self.latest_actual_pos = None
+        self.latest_actual_quat = None
 
         self.controller.reset_state()
         
@@ -167,10 +169,21 @@ class CartesianPosePublisher(Node):
             msg.cmd_pose.orientation.z, 
             msg.cmd_pose.orientation.w
         ])
+        self.latest_actual_pos = np.array(
+            [msg.actual_pose.position.x, msg.actual_pose.position.y, msg.actual_pose.position.z]
+        )
+        self.latest_actual_quat = np.array([
+            msg.actual_pose.orientation.x,
+            msg.actual_pose.orientation.y,
+            msg.actual_pose.orientation.z,
+            msg.actual_pose.orientation.w
+        ])
 
     def call_service_async(self, client, name):
-        if not client.wait_for_service(timeout_sec=1.0):
-            self.get_logger().warn(f'Service {name} not available')
+        # Never block here: this runs inside the 50 Hz timer on the node's only executor
+        # thread, so a wait_for_service on a missing service stalls every other callback.
+        if not client.service_is_ready():
+            self.get_logger().warn(f'Service {name} not available - skipped', throttle_duration_sec=5.0)
             return
         self.get_logger().info(f'Calling {name}...')
         req = Trigger.Request()
@@ -498,25 +511,29 @@ class CartesianPosePublisher(Node):
                 "quat": robot_state_dict["cartesian_rotation"].copy()
             }
 
-        just_stopped = controller_info.get("just_stopped", False)
-
         # 4. Gating (Idle State)
         if not controller_info["movement_enabled"] and not b_pressed:
             self.last_raw_target = None
 
-            if just_stopped:  
-                sync_pos = self.latest_cmd_pos.copy() if self.latest_cmd_pos is not None \
-                   else robot_state_dict["cartesian_position"].copy()
-                sync_quat = self.latest_cmd_quat.copy() if self.latest_cmd_quat is not None \
-                             else robot_state_dict["cartesian_rotation"].copy()
-                self.controller.last_target = {"pos": sync_pos, "quat": sync_quat}
-                self.controller.robot_origin = {"pos": sync_pos, "quat": sync_quat}
-                if hasattr(self.controller, 'vr_state') and self.controller.vr_state is not None:
-                    self.controller.vr_origin = {
-                        "pos": self.controller.vr_state["pos"].copy(),
-                        "quat": self.controller.vr_state["quat"].copy()
-                    }
-            
+            # Re-anchor on every idle tick, not only on release: anything else may move the arm
+            # while teleop is idle, and the next grip press anchors the VR mapping on last_target
+            # (oculus_controller.reset_origin) - a stale one drives the arm back to where teleop
+            # left it. Anchor on the measured pose, not the commanded one: cmd_pose sits ~30 mm
+            # (right) / ~56 mm (left) above actual_pose in z to hold the arm against gravity, so
+            # anchoring there re-published that offset as a new target and the EE climbed by the
+            # sag amount on every tap of the teleop button.
+            sync_pos = self.latest_actual_pos.copy() if self.latest_actual_pos is not None \
+               else robot_state_dict["cartesian_position"].copy()
+            sync_quat = self.latest_actual_quat.copy() if self.latest_actual_quat is not None \
+                         else robot_state_dict["cartesian_rotation"].copy()
+            self.controller.last_target = {"pos": sync_pos, "quat": sync_quat}
+            self.controller.robot_origin = {"pos": sync_pos, "quat": sync_quat}
+            if hasattr(self.controller, 'vr_state') and self.controller.vr_state is not None:
+                self.controller.vr_origin = {
+                    "pos": self.controller.vr_state["pos"].copy(),
+                    "quat": self.controller.vr_state["quat"].copy()
+                }
+
             idle_pos = self.controller.last_target["pos"]
             idle_quat = self.controller.last_target["quat"]
 
