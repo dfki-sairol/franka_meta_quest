@@ -1,5 +1,6 @@
 
 import numpy as np
+import socket
 import threading
 import time
 import os
@@ -52,13 +53,23 @@ class OculusReader:
     def run(self):
         self.running = True
         self.device.shell('am start -n "com.rail.oculus.teleop/com.rail.oculus.teleop.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER')
-        self.thread = threading.Thread(target=self.device.shell, args=("logcat -T 0", self.read_logcat_by_line))
+        # Daemon: a reader blocked on the adb socket must never keep the process alive on exit
+        self.thread = threading.Thread(target=self.device.shell, args=("logcat -T 0", self.read_logcat_by_line),
+                                       daemon=True)
         self.thread.start()
 
-    def stop(self):
+    def stop(self, timeout=2.0):
         self.running = False
-        if hasattr(self, 'thread'):
-            self.thread.join()
+        # The reader blocks in readline() until the next logcat line, which never comes while the
+        # Quest sleeps: shut the socket down so readline() returns at once.
+        connection = getattr(self, '_connection', None)
+        if connection is not None:
+            try:
+                connection.socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        if hasattr(self, 'thread') and self.thread is not threading.current_thread():
+            self.thread.join(timeout)
 
     def get_network_device(self, client, retry=0):
         try:
@@ -80,15 +91,23 @@ class OculusReader:
                 self.get_device(client=client, retry=retry+1)
         return device
 
-    def get_usb_device(self, client):
-        try:
-            devices = client.devices()
-        except RuntimeError:
-            os.system('adb devices')
-            devices = client.devices()
-        for device in devices:
-            if device.serial.count('.') < 3:
-                return device
+    def get_usb_device(self, client, timeout=10.0):
+        # Both arms' nodes start at once and race to start the adb server (which dies with the
+        # studio's teleop unit, so there is none on every start): the loser connects while the
+        # server is still enumerating USB and sees no devices. Retry instead of exiting.
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                devices = client.devices()
+            except RuntimeError:
+                os.system('adb devices')
+                devices = client.devices()
+            for device in devices:
+                if device.serial.count('.') < 3:
+                    return device
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.5)
         eprint('Device not found. Make sure that device is running and is connected over USB')
         eprint('Run `adb devices` to verify that the device is visible.')
         exit(1)
@@ -188,10 +207,16 @@ class OculusReader:
             return self.last_transforms, self.last_buttons
 
     def read_logcat_by_line(self, connection):
+        self._connection = connection
         file_obj = connection.socket.makefile()
         while self.running:
             try:
-                line = file_obj.readline().strip()
+                raw = file_obj.readline()
+                if not raw:  # EOF: adb closed the connection (or stop() shut it down); was a busy loop
+                    if self.running:
+                        eprint('Lost the adb logcat connection to the Quest; no more controller data.')
+                    break
+                line = raw.strip()
                 data = self.extract_data(line)
                 if data:
                     transforms, buttons = OculusReader.process_data(data)
@@ -201,6 +226,8 @@ class OculusReader:
                         self.fps_counter.getAndPrintFPS()
             except UnicodeDecodeError:
                 pass
+            except OSError:  # the socket was shut down / reset under the read
+                break
         file_obj.close()
         connection.close()
 

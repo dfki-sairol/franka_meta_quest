@@ -348,3 +348,5 @@ class VRPolicy:
         self.is_running = False
         if hasattr(self, 'thread'):
             self.thread.join()
+        # Its logcat reader thread would otherwise keep running (and the process alive) after shutdown
+        self.oculus_reader.stop()
