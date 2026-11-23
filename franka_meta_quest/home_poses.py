@@ -1,5 +1,5 @@
 """Named joint poses to drive to or make the home instead of the teleop config's home_joints
-(Franka Studio's Home card; file: config/home_poses.yaml of the workspace).
+(for a client that offers saved homes; file: config/home_poses.yaml of the workspace).
 
 Stored in a YAML file (one entry per name, 7 joints per arm namespace):
 

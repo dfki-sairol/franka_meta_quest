@@ -93,7 +93,7 @@ class CartesianPosePublisher(Node):
                                    f'orientation {self.home_quat.round(4).tolist()} in {self.base_frame}')
 
         # Joint-space home, preferred by B over home_pose: home_joints of the teleop config (see
-        # franka_meta_quest/joint_home.py), declared as parameters so Franka Studio can change it
+        # franka_meta_quest/joint_home.py), declared as parameters so a client can change it
         # while this runs (ros2 param set <node> home_joints "[...]"; [] goes back to home_pose).
         try:
             home = load_home(self.ns, OmegaConf.to_container(self.config, resolve=True))
@@ -702,7 +702,7 @@ def main(args=None):
 
     try:
         rclpy.spin(node)
-    except (KeyboardInterrupt, ExternalShutdownException):   # SIGINT / SIGTERM (ros2 launch, studio)
+    except (KeyboardInterrupt, ExternalShutdownException):   # SIGINT / SIGTERM (ros2 launch)
         pass
     finally:
         node.controller.close()

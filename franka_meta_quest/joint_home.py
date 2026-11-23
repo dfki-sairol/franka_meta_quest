@@ -10,7 +10,7 @@ arm back to its old target afterwards.)
 
 The default target is home_joints of the arm's teleop config (franka_meta_quest/config/
 teleop_<side>.yaml: home_joints, home_joint_max_speed, home_joint_min_duration), the one place
-used by the teleop's B, the policy client's H and the studio's Home; save_home_joints() writes it.
+used by the teleop's B and by any client that homes the arm; save_home_joints() writes it.
 start(target) takes any other 7-joint target, e.g. a saved pose of home_poses.HomePoseStore.
 
     python -m franka_meta_quest.joint_home     # prints the current joints of both arms
@@ -84,7 +84,7 @@ def save_home_joints(ns: str, joints, path: Path | None = None) -> Path:
     if start is None:
         if lines and not lines[-1].endswith('\n'):
             lines[-1] += '\n'
-        lines += ['\n', "# Joint-space home: where B, the studio's Home and the client's H drive this arm\n",
+        lines += ['\n', "# Joint-space home: where B drives this arm\n",
                   entry]
     else:
         end = start + 1   # a block list (`home_joints:` then `  - ...` lines) goes as well

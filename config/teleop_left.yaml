@@ -25,12 +25,12 @@ publish_joint_trajectory: true
 target_joint_topic: "internal/target_joint"
 target_pose_topic: "internal/target_pose"
 
-# Cartesian home for this arm, in base_frame: where holding B (teleop) and the policy
-# client's [H] drive it while there are no home_joints. home_joints (joint1..7 [rad], added
-# by Franka Studio's "Save to teleop config" or by hand) take precedence: a joint-space home.
+# Cartesian home for this arm, in base_frame: where holding B drives it while there are no
+# home_joints. home_joints (joint1..7 [rad], printed by `python -m franka_meta_quest.joint_home`
+# or written by save_home_joints()) take precedence: a joint-space home.
 # !! UNVERIFIED ON THIS CELL !! These values are inherited from the reference
 # workspace's bimanual setup. The robot DRIVES to this pose - check it in rviz or
-# with a dry run before pressing B or H, especially for arm-to-arm clearance.
+# with a dry run before pressing B, especially for arm-to-arm clearance.
 home_pose:
   position: [0.3, 0.25, 0.45]              # x, y, z
   orientation: [0.9, -0.4, 0.12, 0.0]   # x, y, z, w (normalized on load)

@@ -92,9 +92,9 @@ class OculusReader:
         return device
 
     def get_usb_device(self, client, timeout=10.0):
-        # Both arms' nodes start at once and race to start the adb server (which dies with the
-        # studio's teleop unit, so there is none on every start): the loser connects while the
-        # server is still enumerating USB and sees no devices. Retry instead of exiting.
+        # Both arms' nodes start at once and race to start the adb server (often none is
+        # running yet): the loser connects while the server is still enumerating USB and sees
+        # no devices. Retry instead of exiting.
         deadline = time.monotonic() + timeout
         while True:
             try:
